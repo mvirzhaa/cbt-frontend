@@ -6,6 +6,8 @@ import examService from '../services/exam.service';
 import proctoringService from '../services/proctoring.service';
 import { formatWaktu, extractBlobErrorMessage } from '../utils/format.utils';
 import MathText from '../components/MathText';
+import { getSafeLmsReturnUrl, clearLmsReturnUrl } from '../utils/lmsReturn';
+import { unlockExamAlarm, startExamAlarm, stopExamAlarm } from '../utils/examAlarm';
 // 🤖 face-api.js di-load secara dinamis (lazy) untuk mengurangi ukuran bundle
 
 export default function TakeExam() {
@@ -236,10 +238,27 @@ export default function TakeExam() {
         const handleVisibilityChange = () => {
             if (document.hidden) {
                 tangkapDanLapor('BERPINDAH_TAB');
+                // 🔔 Buzzer di laptop mahasiswa: berbunyi selama tab tidak aktif, berhenti
+                // (minimal 3 dtk) begitu mahasiswa kembali ke tab ujian.
+                if (!isSubmittingRef.current) startExamAlarm();
+            } else {
+                stopExamAlarm();
             }
         };
+        // Pindah ke jendela/aplikasi lain tanpa tabnya "hidden" (mis. Alt+Tab, layar terbagi).
+        const handleWindowBlur = () => {
+            if (!isSubmittingRef.current && !document.hasFocus()) startExamAlarm();
+        };
+        const handleWindowFocus = () => { if (!document.hidden) stopExamAlarm(); };
         document.addEventListener('visibilitychange', handleVisibilityChange);
-        return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('blur', handleWindowBlur);
+        window.addEventListener('focus', handleWindowFocus);
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('blur', handleWindowBlur);
+            window.removeEventListener('focus', handleWindowFocus);
+            stopExamAlarm({ minMs: 0 });
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isExamStarted]);
 
@@ -344,6 +363,7 @@ export default function TakeExam() {
     const handleSetujuDanMulai = () => {
         if (!isAgreed) return;
         setShowTerms(false);
+        unlockExamAlarm(); // buka izin audio dari gestur pengguna (untuk buzzer ganti tab)
         setIsExamStarted(true);
         // 🖥️ Minta mode layar penuh (best-effort — beberapa browser/iframe bisa menolak, tidak fatal)
         if (document.documentElement.requestFullscreen) {
@@ -425,6 +445,26 @@ export default function TakeExam() {
         }
     };
 
+    // Setelah ujian terkumpul: arahkan mahasiswa kembali ke halaman mata kuliah di menu
+    // Pembelajaran UCL (alamat disimpan saat masuk dari LMS). Bila tidak masuk dari LMS
+    // (akses langsung), tetap ke dashboard mahasiswa CBT seperti sebelumnya.
+    const finishAndLeave = useCallback(async (opts) => {
+        const lmsUrl = getSafeLmsReturnUrl();
+        await Swal.fire({
+            ...opts,
+            confirmButtonColor: '#0f4c3a',
+            confirmButtonText: lmsUrl ? 'Kembali ke UCL' : 'OK',
+            timer: lmsUrl ? 2500 : undefined,
+            timerProgressBar: !!lmsUrl,
+        });
+        if (lmsUrl) {
+            clearLmsReturnUrl();
+            window.location.href = lmsUrl;
+        } else {
+            navigate('/student-dashboard');
+        }
+    }, [navigate]);
+
     const submitKeBackend = useCallback(async () => {
         // 🔒 Ref sinkron: cegah auto-submit (timer habis) dan submit manual jalan berbarengan
         if (isSubmittingRef.current) return;
@@ -451,8 +491,7 @@ export default function TakeExam() {
             }
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 
-            Swal.fire({ icon: 'success', title: 'Evaluasi Selesai!', text: 'Jawaban dan Dokumen Anda berhasil direkam.', confirmButtonColor: '#0f4c3a' });
-            navigate('/student-dashboard');
+            await finishAndLeave({ icon: 'success', title: 'Evaluasi Selesai!', text: 'Jawaban dan Dokumen Anda berhasil direkam. Anda akan diarahkan kembali ke UCL.' });
         } catch (error) {
             if (error.response?.status === 409) {
                 // Backend menolak karena ujian ini sudah pernah tersubmit (mis. auto-submit & submit
@@ -461,15 +500,14 @@ export default function TakeExam() {
                     streamRef.current.getTracks().forEach(track => track.stop());
                 }
                 if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-                Swal.fire({ icon: 'info', title: 'Sudah Terkumpul', text: 'Ujian ini sudah tercatat masuk sebelumnya.', confirmButtonColor: '#0f4c3a' });
-                navigate('/student-dashboard');
+                await finishAndLeave({ icon: 'info', title: 'Sudah Terkumpul', text: 'Ujian ini sudah tercatat masuk sebelumnya.' });
                 return;
             }
             isSubmittingRef.current = false;
             setIsSubmitting(false);
             Swal.fire('Gagal Menyimpan', 'Terjadi gangguan jaringan saat mengirim data. Jangan tutup jendela ini, coba lagi!', 'error');
         }
-    }, [answers, examData, files, navigate]);
+    }, [answers, examData, files, navigate, finishAndLeave]);
 
     const handleKumpulkanManual = async () => {
         if (isSubmittingRef.current) return;
@@ -604,6 +642,9 @@ export default function TakeExam() {
                                 </div>
 
                                 <div className="p-8 overflow-y-auto bg-slate-50/50 flex-1">
+                                    {examData?.deskripsi && (
+                                        <p className="mb-4 p-4 bg-white rounded-2xl border border-slate-100 shadow-sm text-[14px] font-medium text-slate-700 leading-relaxed whitespace-pre-line">{examData.deskripsi}</p>
+                                    )}
                                     <ul className="space-y-4">
                                         {(!examData?.exam_terms || examData.exam_terms.length === 0) ? (
                                             <li className="flex gap-4 p-4 bg-white rounded-2xl border border-slate-100 shadow-sm">

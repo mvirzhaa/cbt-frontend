@@ -21,6 +21,7 @@ export default function CreateExam() {
     const [formExam, setFormExam] = useState({
         kode_mk: '',
         nama_ujian: '',
+        deskripsi: '',
         waktu_mulai: '',
         waktu_selesai: '',
         durasi: 90,
@@ -39,11 +40,57 @@ export default function CreateExam() {
     useEffect(() => {
         fetchMatkul();
         fetchExams();
+        applyLmsPrefill();
     }, []);
+
+    // Dibuka dari UCL LMS lewat "+ Buat ujian baru": mata kuliah, judul, dan deskripsi
+    // sudah terisi supaya dosen tidak mengetik/memilih ulang. MK yang belum ada di master
+    // CBT dibuatkan otomatis (endpoint /api/matakuliah/ensure) lalu daftar dimuat ulang.
+    const applyLmsPrefill = async () => {
+        let raw = null;
+        try {
+            raw = sessionStorage.getItem('cbt_prefill_exam');
+            sessionStorage.removeItem('cbt_prefill_exam');
+        } catch (_) { /* noop */ }
+        if (!raw) return;
+        let pre;
+        try { pre = JSON.parse(raw); } catch (_) { return; }
+        if (!pre) return;
+
+        let kode = (pre.kode_mk || '').toUpperCase();
+        if (kode) {
+            try {
+                const res = await matkulService.ensureMatkul({ kode_mk: kode, nama_mk: pre.nama_mk });
+                if (res?.data?.kode_mk) kode = res.data.kode_mk;
+                await fetchMatkul();
+                // MK dari LMS bisa saja di luar daftar "periode aktif SIAKAD" -> pastikan tetap
+                // muncul agar pilihan otomatisnya terlihat.
+                if (res?.data?.kode_mk) {
+                    setMatkulList((prev) => {
+                        const list = prev?.data || [];
+                        return list.some((m) => m.kode_mk === res.data.kode_mk)
+                            ? prev
+                            : { ...(prev || {}), data: [...list, res.data] };
+                    });
+                }
+            } catch (error) {
+                kode = '';
+                Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'Mata kuliah belum bisa dipilih otomatis — pilih manual.', showConfirmButton: false, timer: 3500 });
+            }
+        }
+        setFormExam((f) => ({
+            ...f,
+            kode_mk: kode || f.kode_mk,
+            nama_ujian: pre.nama_ujian || f.nama_ujian,
+            deskripsi: pre.deskripsi || f.deskripsi,
+        }));
+        if (formRef.current) formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     const fetchMatkul = async () => {
         try {
-            const data = await matkulService.getMatkul();
+            // Daftar dari SIAKAD (mata kuliah yang diajar dosen login), bukan seluruh master CBT.
+            const data = await matkulService.getMyMatkul();
             setMatkulList(data || []);
         } catch (error) { 
             console.error("Gagal menarik data matkul", error); 
@@ -94,6 +141,7 @@ export default function CreateExam() {
             const payload = {
                 kode_mk: formExam.kode_mk,
                 nama_ujian: formExam.nama_ujian,
+                deskripsi: formExam.deskripsi,
                 waktu_mulai: formExam.waktu_mulai,
                 waktu_selesai: formExam.waktu_selesai,
                 durasi: parseInt(formExam.durasi),
@@ -125,6 +173,7 @@ export default function CreateExam() {
         setFormExam({
             kode_mk: exam.kode_mk,
             nama_ujian: exam.nama_ujian,
+            deskripsi: exam.deskripsi || '',
             waktu_mulai: formatToDatetimeLocal(exam.waktu_mulai),
             waktu_selesai: formatToDatetimeLocal(exam.waktu_selesai),
             durasi: exam.durasi,
@@ -164,7 +213,7 @@ export default function CreateExam() {
     };
 
     const resetForm = () => {
-        setFormExam({ kode_mk: '', nama_ujian: '', waktu_mulai: '', waktu_selesai: '', durasi: 90, grading_type: 'PER_KATEGORI', bobot_pilgan: 100, bobot_esai: 0, bobot_upload: 0 });
+        setFormExam({ kode_mk: '', nama_ujian: '', deskripsi: '', waktu_mulai: '', waktu_selesai: '', durasi: 90, grading_type: 'PER_KATEGORI', bobot_pilgan: 100, bobot_esai: 0, bobot_upload: 0 });
         setExamTerms(['']);
         setIsEditing(false);
         setEditId(null);
@@ -214,10 +263,20 @@ export default function CreateExam() {
                         <div>
                             <label className="block text-[11px] font-black text-slate-500 mb-3 uppercase tracking-widest">A. Pemilihan Mata Kuliah</label>
                             <MatkulSelect matkulList={matkulList} value={formExam.kode_mk} onChange={kode => setFormExam({...formExam, kode_mk: kode})} />
+                            {matkulList?.source === 'siakad' && (
+                                <p className="mt-2 text-[11px] font-semibold text-slate-500">Daftar diambil langsung dari mata kuliah yang Anda ajar di SIAKAD.</p>
+                            )}
+                            {matkulList?.warning && (
+                                <p className="mt-2 text-[11px] font-semibold text-amber-600">{matkulList.warning}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-[11px] font-black text-slate-500 mb-3 uppercase tracking-widest">B. Label Sesi Ujian</label>
                             <input type="text" required value={formExam.nama_ujian} onChange={e => setFormExam({...formExam, nama_ujian: e.target.value})} placeholder="Misal: Ujian Tengah Semester (UTS)" className="w-full px-5 py-4 bg-slate-50 rounded-xl border-2 border-slate-200 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none font-bold text-slate-800 text-[14px] transition-all shadow-sm" />
+                        </div>
+                        <div className="lg:col-span-2">
+                            <label className="block text-[11px] font-black text-slate-500 mb-3 uppercase tracking-widest">Deskripsi / Instruksi (opsional)</label>
+                            <textarea rows={3} maxLength={5000} value={formExam.deskripsi} onChange={e => setFormExam({...formExam, deskripsi: e.target.value})} placeholder="Petunjuk singkat untuk mahasiswa" className="w-full px-5 py-4 bg-slate-50 rounded-xl border-2 border-slate-200 focus:bg-white focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none font-medium text-slate-800 text-[14px] transition-all shadow-sm" />
                         </div>
                     </div>
 

@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Tipografi: seluruh aplikasi memakai sans-serif (Arial), tanpa serif. Font sistem, tanpa
+   unduhan font. */
+@theme {
+  --font-sans: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif;
+}
+
 :root {
   color-scheme: light;
 }

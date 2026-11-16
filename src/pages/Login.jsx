@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useAuth } from "../hooks/useAuth";
+import { API_BASE_URL } from "../config/api";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -24,13 +25,15 @@ export default function Login() {
     window.history.replaceState({}, "", window.location.pathname);
 
     const doSso = async () => {
-      const url = `${import.meta.env.VITE_API_BASE_URL}/api/sso/callback?token=${token}&role_id=${role_id}&appModule_id=${appModule_id}`;
-      console.log("Fetching:", url);
+      // POST dengan body (bukan GET dengan token di query string) supaya token E-Portal
+      // tidak tercatat di log server/proxy. Tidak ada console.log berisi token/respons.
       try {
-        const res = await fetch(url);
-        const text = await res.text();
-        console.log("Response text:", text);
-        const data = JSON.parse(text);
+        const res = await fetch(`${API_BASE_URL}/api/sso/callback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, role_id, appModule_id }),
+        });
+        const data = await res.json();
 
         if (data.status !== 200) {
           setError(data.message || "SSO gagal.");
@@ -45,12 +48,12 @@ export default function Login() {
         localStorage.setItem("nama", user.nama || user.email);
 
         const role = user.role?.toLowerCase();
-        if (role?.includes("admin")) window.location.replace("/cbt/admin");
+        if (role?.includes("admin")) window.location.replace(`${import.meta.env.BASE_URL}admin`);
         else if (role?.includes("mahasiswa") || role?.includes("student"))
-          window.location.replace("/cbt/student-dashboard");
-        else window.location.replace("/cbt/dashboard");
+          window.location.replace(`${import.meta.env.BASE_URL}student-dashboard`);
+        else window.location.replace(`${import.meta.env.BASE_URL}dashboard`);
       } catch (err) {
-        setError("SSO gagal: " + err.message);
+        setError("SSO gagal. Silakan coba masuk lagi dari E-Portal.");
         setIsSsoLoading(false);
       }
     };

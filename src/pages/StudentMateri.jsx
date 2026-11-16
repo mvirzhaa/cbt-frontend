@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE_URL } from '../config/api';
 import materiService from '../services/materi.service';
+import { openProtectedFile } from '../utils/protectedFile';
 
 export default function StudentMateri() {
     const [materiList, setMateriList] = useState([]);
@@ -98,9 +98,8 @@ export default function StudentMateri() {
                                     <p className="text-[10px] font-bold text-slate-500 truncate max-w-[100px]">{item.users?.nama || 'Dosen Pengampu'}</p>
                                 </div>
                                 <a 
-                                    href={`${API_BASE_URL}${item.file_path}`} 
-                                    target="_blank" 
-                                    rel="noopener noreferrer"
+                                    href="#" 
+                                    onClick={(e) => { e.preventDefault(); openProtectedFile(item.file_path); }}
                                     className="px-4 py-2 bg-[#0F4C3A] text-white text-[11px] font-black uppercase tracking-wider rounded-lg hover:bg-[#0a3326] transition-colors shadow-md hover:shadow-none"
                                 >
                                     Buka File

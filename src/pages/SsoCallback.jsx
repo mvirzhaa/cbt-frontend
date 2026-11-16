@@ -26,6 +26,15 @@ export default function SsoCallback() {
     const returnTo = params.get('returnTo');
     const targetParam = params.get('target');
     const examId = params.get('exam_id');
+    // Data awal form "Buat Ujian" dari UCL LMS (mata kuliah, judul, deskripsi). Disimpan di
+    // sessionStorage (bukan dibawa di URL tujuan) lalu dikonsumsi sekali oleh CreateExam.
+    const clip = (v, n) => (v || '').toString().slice(0, n);
+    const prefill = {
+      kode_mk: clip(params.get('kode_mk'), 50).trim(),
+      nama_mk: clip(params.get('nama_mk'), 255).trim(),
+      nama_ujian: clip(params.get('nama_ujian'), 255),
+      deskripsi: clip(params.get('deskripsi'), 2000),
+    };
 
     // Buang query string dari address bar secepatnya, apa pun hasilnya.
     window.history.replaceState({}, '', window.location.pathname);
@@ -63,6 +72,10 @@ export default function SsoCallback() {
     // take-exam secara umum") -- menang duluan kalau ada.
     const pendingDestination = consumePendingDestination(base);
 
+    if (targetParam === 'create-exam' && roleKind === 'lecturer') {
+      try { sessionStorage.setItem('cbt_prefill_exam', JSON.stringify(prefill)); } catch (_) { /* noop */ }
+    }
+
     // `target` cuma boleh diambil dari allowlist tetap (bukan path bebas dari query) —
     // menghindari open-redirect lewat link SSO yang dimanipulasi. Dosen di-deep-link ke
     // Rekap Nilai (utk koreksi/verifikasi) dari tombol "Koreksi Nilai" di LMS (fe-ucl).
@@ -71,7 +84,9 @@ export default function SsoCallback() {
     // klik lagi "Masuk Ruang Ujian" di dashboard begitu sampai sini.
     const destination =
       pendingDestination ||
-      (targetParam === 'rekap-nilai' && roleKind === 'lecturer'
+      (targetParam === 'create-exam' && roleKind === 'lecturer'
+        ? `${base}create-exam`
+        : targetParam === 'rekap-nilai' && roleKind === 'lecturer'
         ? `${base}rekap-nilai${examId ? `?exam_id=${encodeURIComponent(examId)}` : ''}`
         : targetParam === 'take-exam' && roleKind === 'student'
         ? `${base}take-exam`

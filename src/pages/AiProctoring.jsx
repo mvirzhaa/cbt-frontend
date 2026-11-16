@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Swal from 'sweetalert2';
-import { API_BASE_URL } from '../config/api';
 import proctoringService from '../services/proctoring.service';
 import examService from '../services/exam.service';
+import { useProtectedImage, openProtectedFile } from '../utils/protectedFile';
 
 const JENIS_BADGE = {
     TIDAK_ADA_WAJAH: 'bg-orange-100 text-orange-700',
@@ -40,7 +40,7 @@ const PAGE_SIZE = 12;
 // padahal sebenarnya gambar gagal dimuat (404/CORS/dll), bukan hasil jepretan yang benar-benar hitam.
 // Fallback sekarang murni lokal (tanpa network) supaya kedua kondisi ini bisa dibedakan dengan jelas.
 function BuktiFoto({ fotoBukti }) {
-    const [gagalMuat, setGagalMuat] = useState(false);
+    const { src, failed: gagalMuat } = useProtectedImage(fotoBukti);
 
     if (!fotoBukti) {
         return (
@@ -59,13 +59,16 @@ function BuktiFoto({ fotoBukti }) {
     }
 
     return (
-        <a href={`${API_BASE_URL}${fotoBukti}`} target="_blank" rel="noopener noreferrer" title="Lihat foto ukuran penuh">
-            <img
-                src={`${API_BASE_URL}${fotoBukti}`}
-                alt="Bukti Pelanggaran"
-                className="w-32 h-24 object-cover rounded-lg border border-slate-200 hover:opacity-80 transition-opacity"
-                onError={() => setGagalMuat(true)}
-            />
+        <a href="#" onClick={(e) => { e.preventDefault(); openProtectedFile(fotoBukti); }} title="Lihat foto ukuran penuh">
+            {src ? (
+                <img
+                    src={src}
+                    alt="Bukti Pelanggaran"
+                    className="w-32 h-24 object-cover rounded-lg border border-slate-200 hover:opacity-80 transition-opacity"
+                />
+            ) : (
+                <div className="w-32 h-24 rounded-lg bg-slate-100 border border-slate-200 animate-pulse" />
+            )}
         </a>
     );
 }

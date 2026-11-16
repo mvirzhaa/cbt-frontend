@@ -60,7 +60,8 @@ export default function ManageQuestions() {
 
     const fetchMatkul = async () => {
         try {
-            const data = await matkulService.getMatkul();
+            // Dosen: hanya mata kuliah yang ia ajar di SIAKAD (admin: semua).
+            const data = await matkulService.getMyMatkul();
             setMatkulList(data || []);
         } catch (error) {
             console.error("Gagal menarik data matkul", error);
@@ -269,6 +270,12 @@ export default function ManageQuestions() {
                 <label className="block text-[11px] font-black text-slate-500 mb-3 uppercase tracking-widest">Mata Kuliah Aktif</label>
                 <div className="w-full md:w-1/2">
                     <MatkulSelect matkulList={matkulList} value={selectedKodeMk} onChange={kode => { setSelectedKodeMk(kode); batalEdit(); }} />
+                    {matkulList?.source === 'siakad' && (
+                        <p className="mt-2 text-[11px] font-semibold text-slate-500">Daftar diambil langsung dari mata kuliah yang Anda ajar di SIAKAD.</p>
+                    )}
+                    {matkulList?.warning && (
+                        <p className="mt-2 text-[11px] font-semibold text-amber-600">{matkulList.warning}</p>
+                    )}
                 </div>
             </div>
 

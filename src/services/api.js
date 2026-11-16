@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_BASE_URL } from '../config/api';
+import { API_BASE_URL, EPORTAL_LOGIN_URL } from '../config/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -20,19 +20,31 @@ api.interceptors.request.use(
 );
 
 // Response interceptor: Global error handling
+// 401 = sesi diakhiri (mis. logout dari E-Portal). 403 dengan pesan token = JWT CBT
+// kedaluwarsa/rusak. Keduanya sama-sama berarti "harus masuk lagi", jadi bersihkan sesi
+// lokal dan kembali ke E-Portal -- jangan biarkan pengguna terjebak di halaman error.
+let redirectingToLogin = false;
+const isDeadSession = (error) => {
+  const status = error.response?.status;
+  if (status === 401) return true;
+  if (status === 403) {
+    const msg = String(error.response?.data?.message || '').toLowerCase();
+    return msg.includes('token tidak valid') || msg.includes('token tidak ditemukan');
+  }
+  return false;
+};
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Check if error is 401 Unauthorized
-    if (error.response && error.response.status === 401) {
-      // Avoid redirecting if we are already on login page to prevent loops
-      const currentPath = window.location.pathname;
-      if (currentPath !== '/cbt' && currentPath !== '/cbt/') {
-        localStorage.removeItem('token');
-        localStorage.removeItem('role');
-        localStorage.removeItem('nama');
-        localStorage.removeItem('email');
-        window.location.replace('https://eportal.uika-bogor.ac.id/eportal/login');
+    if (isDeadSession(error) && !redirectingToLogin) {
+      // Jangan redirect bila sedang di halaman login/SSO untuk mencegah loop.
+      const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+      const currentPath = window.location.pathname.replace(/\/+$/, '');
+      if (currentPath !== base && currentPath !== `${base}/sso`) {
+        redirectingToLogin = true;
+        ['token', 'role', 'nama', 'email'].forEach((k) => localStorage.removeItem(k));
+        window.location.replace(EPORTAL_LOGIN_URL);
       }
     }
     return Promise.reject(error);

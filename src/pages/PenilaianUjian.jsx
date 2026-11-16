@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as XLSX from 'xlsx';
 import Swal from 'sweetalert2';
-import { API_BASE_URL } from '../config/api';
 import matkulService from '../services/matkul.service';
 import examService from '../services/exam.service';
 import gradingService from '../services/grading.service';
@@ -12,6 +11,7 @@ import MathText from '../components/MathText';
 import MatkulSelect from '../components/MatkulSelect';
 import SiakadSearchPicker from '../components/SiakadSearchPicker';
 import { extractBlobErrorMessage } from '../utils/format.utils';
+import { openProtectedFile } from '../utils/protectedFile';
 
 // Menu "Penilaian & Evaluasi" dan "Rekap Nilai Akhir" digabung jadi 1 halaman
 // 3 tab (lihat CLAUDE.md): (1) Penilaian Per Mahasiswa -- persis Grading.jsx
@@ -85,7 +85,6 @@ function ExamMultiSelect({ exams, selectedIds, onChange, disabled, placeholder }
 }
 
 export default function PenilaianUjian() {
-    const backendFileBaseUrl = API_BASE_URL.replace(/\/+$/, '');
 
     // ===== State Shared (filter Mata Kuliah + tab aktif) =====
     const [matkulList, setMatkulList] = useState([]);
@@ -191,10 +190,19 @@ export default function PenilaianUjian() {
     const fetchInitialData = async () => {
         try {
             const [resMatkul, resExams] = await Promise.all([
-                matkulService.getMatkul(),
+                // Dosen: hanya mata kuliah yang ia ajar di SIAKAD (admin: semua)
+                matkulService.getMyMatkul(),
                 examService.getExams()
             ]);
-            setMatkulList(resMatkul || []);
+            // Ujian lama milik dosen sendiri (mis. periode sebelumnya / deep-link dari LMS) tetap
+            // harus bisa dibuka -> tambahkan MK-nya bila belum ada di daftar.
+            const mkList = Array.isArray(resMatkul?.data) ? [...resMatkul.data] : [];
+            for (const ex of (resExams?.data || resExams || [])) {
+                if (ex?.kode_mk && ex.mata_kuliah && !mkList.some(m => m.kode_mk === ex.kode_mk)) {
+                    mkList.push(ex.mata_kuliah);
+                }
+            }
+            setMatkulList({ ...(resMatkul || {}), data: mkList });
             setAllExams(resExams || []);
         } catch (error) {
             console.error("Gagal menarik data awal:", error);
@@ -1292,7 +1300,7 @@ export default function PenilaianUjian() {
                                                                                                         <p className="text-[11px] font-medium text-slate-500">Silakan unduh atau tinjau berkas yang dikirimkan.</p>
                                                                                                     </div>
                                                                                                 </div>
-                                                                                                <a href={`${backendFileBaseUrl}/${String(ans.file_path || '').replace(/^\/+/, '')}`} target="_blank" rel="noreferrer" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-black uppercase tracking-wider shadow-sm transition-all cursor-pointer">
+                                                                                                <a href="#" onClick={(e) => { e.preventDefault(); openProtectedFile(ans.file_path); }} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-black uppercase tracking-wider shadow-sm transition-all cursor-pointer">
                                                                                                     Unduh File
                                                                                                 </a>
                                                                                             </div>

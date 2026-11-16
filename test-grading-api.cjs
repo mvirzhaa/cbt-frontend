@@ -1,6 +1,9 @@
 const axios = require('axios');
 
-const API_BASE_URL = 'http://localhost:3000';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000';
+// Kredensial dari environment (jangan simpan password di kode): TEST_EMAIL, TEST_PASSWORD
+const TEST_EMAIL = process.env.TEST_EMAIL;
+const TEST_PASSWORD = process.env.TEST_PASSWORD;
 
 async function testGradingAPI() {
     console.log('🧪 Testing Grading API Endpoints\n');
@@ -9,12 +12,12 @@ async function testGradingAPI() {
         // 1. Login sebagai dosen
         console.log('1️⃣ Login sebagai dosen...');
         const loginRes = await axios.post(`${API_BASE_URL}/api/login`, {
-            email: 'dosen@cbt.com',
-            password: 'rahasia123'
+            email: TEST_EMAIL,
+            password: TEST_PASSWORD
         });
 
         const token = loginRes.data.token;
-        console.log('✅ Login berhasil! Token:', token.substring(0, 20) + '...\n');
+        console.log('✅ Login berhasil!\n');
 
         const headers = { Authorization: `Bearer ${token}` };
 

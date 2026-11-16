@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE_URL } from '../config/api';
 import Swal from 'sweetalert2';
 import materiService from '../services/materi.service';
+import { openProtectedFile } from '../utils/protectedFile';
 
 export default function ManageMateri() {
     const [kodeMk, setKodeMk] = useState('');
@@ -186,9 +186,8 @@ export default function ManageMateri() {
                                         <div className="flex items-center gap-2 w-full sm:w-auto">
                                             {/* Tombol Lihat/Download */}
                                             <a 
-                                                href={`${API_BASE_URL}${item.file_path}`} 
-                                                target="_blank" 
-                                                rel="noopener noreferrer"
+                                                href="#" 
+                                                onClick={(e) => { e.preventDefault(); openProtectedFile(item.file_path); }}
                                                 className="flex-1 sm:flex-none text-center px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-lg hover:bg-[#0F4C3A] hover:text-white hover:border-[#0F4C3A] transition-colors"
                                             >
                                                 Buka

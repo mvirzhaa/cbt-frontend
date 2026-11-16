@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { EPORTAL_LOGIN_URL } from "../config/api";
 import { Outlet, useNavigate, useLocation, Link } from "react-router-dom";
 import Swal from "sweetalert2";
 import { useAuth } from "../hooks/useAuth";
@@ -74,7 +75,7 @@ export default function DashboardLayout() {
 
     if (result.isConfirmed) {
       logout();
-      window.location.replace("https://eportal.uika-bogor.ac.id/eportal/login");
+      window.location.replace(EPORTAL_LOGIN_URL);
 
       // Alert kecil di pojok kanan atas setelah berhasil logout
       const Toast = Swal.mixin({
