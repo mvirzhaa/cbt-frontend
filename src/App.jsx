@@ -2,6 +2,7 @@ import { Component, Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { RequireAuth, RequireRole } from './components/RouteGuards';
 import { AuthProvider } from './context/AuthContext';
+import ImpersonationBanner from './components/ImpersonationBanner';
 
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
@@ -130,6 +131,7 @@ function App() {
           </Suspense>
         </RouteErrorBoundary>
       </BrowserRouter>
+      <ImpersonationBanner />
     </AuthProvider>
   );
 }
